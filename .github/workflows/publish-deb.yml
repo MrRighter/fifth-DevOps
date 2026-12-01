@@ -63,17 +63,20 @@ jobs:
       - name: Upload .deb to Nexus (APT deploy)
         run: |
           set -euo pipefail
-          DEB=$(basename "${{ steps.pack.outputs.deb_path }}")
+          DEB_PATH="${{ steps.pack.outputs.deb_path }}"
 
-          URL="http://${{ secrets.NEXUS_HOST }}:8081/repository/syspulse/deb/binary/${{ env.APT_DIST }}/${{ env.APT_COMPONENT }}/syspulse/binary/amd64/${DEB}"
+          # Для APT-репозиториев Nexus использует POST с multipart/form-data
+          # на корневой URL репозитория
+          REPO_URL="http://${{ secrets.NEXUS_HOST }}:8081/repository/syspulse/"
 
-          echo "Uploading to: ${URL}"
+          echo "Uploading $(basename "${DEB_PATH}") to ${REPO_URL}"
           curl --fail --silent --show-error \
             --user "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" \
-            -H "Content-Type: application/vnd.debian.binary-package" \
-            --upload-file "${{ steps.pack.outputs.deb_path }}" \
-            "${URL}"
-          echo "✓ Package ${DEB} deployed to Nexus APT repository 'syspulse'."
+            -X POST \
+            -H "Content-Type: multipart/form-data" \
+            --data-binary "@${DEB_PATH}" \
+            "${REPO_URL}"
+          echo "✓ Package deployed to Nexus APT repository 'syspulse'."
 
       # — 4. Верификация установки через apt в чистом Ubuntu (с проверкой GPG) —
       - name: Verify install via apt in Ubuntu container (GPG signed)
