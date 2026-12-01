@@ -84,8 +84,8 @@ jobs:
           set -euo pipefail
           echo "✨ Installing syspulse from Nexus inside a clean ubuntu:22.04 with GPG verification..."
 
-          # Копируем публичный GPG-ключ внутрь контейнера
-          docker run --rm \
+          # Добавлен флаг --network host
+          docker run --rm --network host \
             -v "${{ github.workspace }}/public.key:/tmp/public.key:ro" \
             ubuntu:22.04 bash -c '
             set -euo pipefail
