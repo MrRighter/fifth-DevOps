@@ -1,4 +1,4 @@
-name: Build & Publish syspulse .deb to Nexus (APT)
+name: Build & Publish syspulse .deb to Nexus (APT with GPG)
 
 on:
   push:
@@ -75,20 +75,26 @@ jobs:
             "${URL}"
           echo "✓ Package ${DEB} deployed to Nexus APT repository 'syspulse'."
 
-      # — 4. Верификация установки через apt в чистом Ubuntu —
-      - name: Verify install via apt in Ubuntu container
+      # — 4. Верификация установки через apt в чистом Ubuntu (с проверкой GPG) —
+      - name: Verify install via apt in Ubuntu container (GPG signed)
         run: |
           set -euo pipefail
-          echo "✨ Installing syspulse from Nexus inside a clean ubuntu:22.04..."
+          echo "✨ Installing syspulse from Nexus inside a clean ubuntu:22.04 with GPG verification..."
 
-          # Убрали флаг -it, чтобы не зависало в CI
-          docker run --rm ubuntu:22.04 bash -c '
+          # Копируем публичный GPG-ключ внутрь контейнера
+          docker run --rm \
+            -v "${{ github.workspace }}/public.key:/tmp/public.key:ro" \
+            ubuntu:22.04 bash -c '
             set -euo pipefail
             apt-get update -y
-            apt-get install -y --no-install-recommends ca-certificates curl
+            apt-get install -y --no-install-recommends ca-certificates curl gnupg
 
-            # Регистрируем Nexus как APT-источник
-            echo "deb [trusted=yes] http://${{ secrets.NEXUS_HOST }}:8081/repository/syspulse/ ${{ env.APT_DIST }} ${{ env.APT_COMPONENT }}" > /etc/apt/sources.list.d/syspulse.list
+            # Добавляем публичный ключ в keyring
+            install -m 0755 -d /etc/apt/keyrings
+            gpg --dearmor -o /etc/apt/keyrings/nexus-repo.gpg < /tmp/public.key
+
+            # Регистрируем Nexus как APT-источник с проверкой подписи
+            echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/nexus-repo.gpg] http://${{ secrets.NEXUS_HOST }}:8081/repository/syspulse/ ${{ env.APT_DIST }} ${{ env.APT_COMPONENT }}" > /etc/apt/sources.list.d/syspulse.list
 
             apt-get update
             apt-get install -y syspulse
@@ -99,7 +105,7 @@ jobs:
             syspulse --version
             syspulse
           '
-          echo "✓ Verification passed: syspulse installed from Nexus and runs correctly."
+          echo "✓ Verification passed: syspulse installed from Nexus and runs correctly with GPG verification."
 
       # — 5. Артефакты (для аудита) —
       - name: Save .deb as artifact
